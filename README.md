@@ -16,6 +16,16 @@
 
 完整说明见 [`douyin-voice-clone-video/SKILL.md`](douyin-voice-clone-video/SKILL.md)。
 
+## 搭配技能：从抖音链接直接出片
+
+本技能只处理"本地视频 → 包装成品"。若手里只有抖音链接，先用同一账号下的 **[douyin-nova-suite](https://github.com/openclawzhangchong/douyin-nova-suite)**（私有仓库，无水印解析下载 + 成片工作台）下载无水印 mp4，再交给本技能：
+
+```
+抖音分享口令 → nova_parse.py 下载无水印 mp4 → pipeline.py 换音色 + 包装
+```
+
+两个技能都装在 `~/.workbuddy/skills/` 时，agent 可自动完成"发链接 → 出成品"全流程，无需用户手动下载。下载口径为超清 720p；命中平台风控（约 10 分钟冷却）须停下如实报告。
+
 ## 安装
 
 把 `douyin-voice-clone-video/` 整个目录复制到 agent 的 skills 目录：

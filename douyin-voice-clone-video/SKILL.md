@@ -6,6 +6,18 @@ agent_created: true
 
 # 抖音音色克隆包装视频
 
+## 搭配技能（重要）
+
+当用户只给出抖音链接/分享口令、没有本地视频时，先用 **douyin-nova-suite**（抖音无水印解析与成片工作台；仓库 `https://github.com/openclawzhangchong/douyin-nova-suite`，私有；本机技能 `~/.workbuddy/skills/douyin-nova-suite/`）下载无水印 mp4，再把该 mp4 交给本技能。用户只发一条链接时，应自动串联两个技能，不要让用户手动下载。
+
+```bash
+python ~/.workbuddy/skills/douyin-nova-suite/scripts/nova_parse.py "<抖音分享口令>" --out 抖音视频
+python ~/.workbuddy/skills/douyin-voice-clone-video/scripts/pipeline.py \
+  --video "抖音视频/<作品ID>.mp4" --reference "<用户音色.wav>" --outdir 成品
+```
+
+下载口径只说"超清 720p"，不说 1080P/原画/无损；命中平台风控（约 10 分钟冷却）必须停下如实报告，不得换链接硬试。
+
 ## 目的
 
 把用户提供的口播视频转换成一条"只有音色变了自己、语气停顿文字完全保留"的竖屏成品：红色渐变背景、顶部中性金色徽章、整句大字字幕按声音时间戳轮播、右下角圆形男性数字人小框（嘴随音量开合），并附带 3 张封面与标题文案。
