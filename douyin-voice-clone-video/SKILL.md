@@ -35,6 +35,7 @@ python ~/.workbuddy/skills/douyin-voice-clone-video/scripts/pipeline.py \
 3. **主播不是独立生成 5 张图。** 只用 1 张底图，程序派生 5 档张嘴程度，再按音频 RMS 逐帧驱动——避免 5 张图变成 5 个不同的人。用户明确要求"小一点，不容易被看出来"，默认 340px。
 4. **不要使用党徽/镰刀锤子。** 红底顶部放党徽有冒充官方机构风险，默认用内置的中性天平盾牌徽章。用户坚持要换时，先提示该风险。
 5. **渲染必须用带 libx264 的完整版 ffmpeg。** 很多精简版（包括某些项目自带 runtime/ffmpeg.exe）没有 libx264。
+6. **视觉风格按主题自适应，不要一律套红底数字人。** 政务/纪检类（字幕文本命中"纪委、举报、信访、违纪、公职人员"等 ≥3 个词）走庄重版：红底 + 金色徽章 + 圆形数字人；其余普通口播（TED、人物金句、知识分享）走简洁版：近黑渐变底 + 白色粗体大字轮播，**无徽章、无数字人、无角标**。用户明确嫌红底数字人"太死板"，务必按主题区分。可在 config.json 用 `theme: "official"|"plain"|"auto"` 覆盖。
 
 ## 输入要求
 
@@ -100,7 +101,8 @@ python <skill>/scripts/pipeline.py \
 - **主播框大小/位置**：`style.host_size`、`host_x`、`host_y`。
 - **换徽章或主播底图**：替换 `assets/emblem.png`（透明 PNG）、`assets/host_source.png`（1024×1024 正面半身照），必要时校准 `--mouth-x/y`。
 - **换字体**：`--font` 指向粗体中文字体。
-- **改封面文字**：编辑 `scripts/make_media.py` 的 `COVER_TITLES`。
+- **改封面文字**：在 config.json 里设 `cover_titles`（三张封面的 `[第一行, 第二行, 第三行, [副标题...]]`），无需改脚本。
+- **换视觉风格**：`config.json` 的 `theme` 设 `official`/`plain`；对已有成品只换风格、不重跑声音转换，用 `python scripts/restyle.py --work <成品目录> --theme plain --config <config.json>`。
 
 ## 已知限制
 

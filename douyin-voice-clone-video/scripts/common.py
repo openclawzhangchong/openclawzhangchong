@@ -11,6 +11,7 @@ SKILL_ROOT = Path(__file__).resolve().parents[1]
 ASSETS = SKILL_ROOT / "assets"
 
 DEFAULT_CONFIG = {
+    "theme": "auto",  # auto / official / plain
     "ffmpeg": "",
     "font": "",
     "whisper": {"model": "small", "model_path": "", "device": ""},

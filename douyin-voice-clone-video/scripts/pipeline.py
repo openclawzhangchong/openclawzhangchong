@@ -19,6 +19,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import ASSETS, extract_audio, find_ffmpeg, find_ffprobe, find_font, load_config, run, duration  # noqa: E402
 
+OFFICIAL_WORDS = ["纪委", "监委", "举报", "信访", "违纪", "违法", "党员干部",
+                  "公职人员", "实名举报", "被举报人", "纪律", "监察", "党委", "政府"]
+
+
+def detect_theme(srt: Path, cfg: dict) -> str:
+    """政务/纪检类走庄重红底版，其余走深色简约大字版。"""
+    chosen = cfg.get("theme", "auto")
+    if chosen in ("official", "plain"):
+        return chosen
+    text = srt.read_text(encoding="utf-8-sig") if srt.is_file() else ""
+    hits = sum(1 for k in OFFICIAL_WORDS if k in text)
+    return "official" if hits >= 3 else "plain"
+
 
 def main() -> None:
     p = argparse.ArgumentParser(description="抖音红底大字包装视频一键生成")
@@ -80,6 +93,10 @@ def main() -> None:
                              srt, cfg)
     report["asr"] = asr_info
 
+    theme = detect_theme(srt, cfg)
+    report["theme"] = theme
+    print(f"[T] 视觉风格: {theme}", flush=True)
+
     # 3) 声音转换
     if args.skip_vc:
         audio = source_wav
@@ -106,10 +123,10 @@ def main() -> None:
     bg = work / "bg.png"
     icon = work / "icon.png"
     host_dir = work / "hosts"
-    shutil.copy2(ASSETS / "bg_template.png", bg)
+    make_media.make_bg(bg, style["width"], style["height"], theme)
     shutil.copy2(ASSETS / "emblem.png", icon)
     host_list = None
-    if not args.no_host:
+    if not args.no_host and theme != "plain":
         make_media.make_hosts(host_dir, style["host_size"],
                               ASSETS / "host_source.png",
                               (args.mouth_x, args.mouth_y))
@@ -117,14 +134,14 @@ def main() -> None:
         report["host"] = make_media.make_host_list(audio, host_dir, host_list,
                                                    ff, style["fps"])
     ass = work / "subs.ass"
-    report["subtitle_events"] = make_media.make_ass(srt, ass, font, style)
+    report["subtitle_events"] = make_media.make_ass(srt, ass, font, style, theme)
 
     # 5) 渲染 + 封面
     report.update(make_media.render(out, audio, bg, icon, ass, host_list,
-                                    ff, style, font))
+                                    ff, style, font, theme))
     report["covers"] = [str(x) for x in make_media.make_covers(
         out, bg, icon, host_dir if not args.no_host else ASSETS, font, style,
-        cfg.get("cover_titles"))]
+        cfg.get("cover_titles"), theme)]
 
     (out / "制作报告.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

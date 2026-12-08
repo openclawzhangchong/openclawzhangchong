@@ -49,7 +49,20 @@ def _big_text(img: Image.Image, text: str, cx: int, cy: int, size: int,
 
 
 # ------------------------------------------------------------------ 底图
-def make_bg(out: Path, w: int, h: int) -> None:
+def make_bg(out: Path, w: int, h: int, theme: str = "official") -> None:
+    if theme == "plain":
+        # 普通主题：近黑渐变 + 极淡冷光，无徽章/角标
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        t = (yy / (h - 1))[..., None]
+        img = np.array([26, 28, 36], dtype=np.float32) * (1 - t) + \
+              np.array([6, 7, 11], dtype=np.float32) * t
+        glow = np.exp(-(((xx - w / 2) ** 2) / (2 * (w * 0.55) ** 2) +
+                        ((yy - h * 0.28) ** 2) / (2 * (h * 0.30) ** 2)))
+        img += glow[..., None] * np.array([18, 20, 28], dtype=np.float32)
+        vign = ((xx - w / 2) ** 2 + (yy - h / 2) ** 2) / (w ** 2 + h ** 2) * 4
+        img *= (1 - 0.25 * np.clip(vign, 0, 1))[..., None]
+        Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB").save(out)
+        return
     template = ASSETS / "bg_template.png"
     if template.is_file():
         im = Image.open(template).convert("RGB")
@@ -170,12 +183,18 @@ def _chunks(text: str, limit: int) -> list[str]:
     return [c.strip() for c in out if c.strip()]
 
 
-def make_ass(srt: Path, out: Path, font_path: str, style: dict) -> int:
+def make_ass(srt: Path, out: Path, font_path: str, style: dict,
+             theme: str = "official") -> int:
     from common import read_srt
     cues = read_srt(srt)
     w, h = style["width"], style["height"]
-    size, cy = style["subtitle_size"], style["subtitle_y"]
-    limit = style["chunk_chars"]
+    if theme == "plain":
+        size = style.get("plain_subtitle_size", 104)
+        cy = style.get("plain_subtitle_y", h // 2)
+        limit = style.get("plain_chunk_chars", style["chunk_chars"])
+    else:
+        size, cy = style["subtitle_size"], style["subtitle_y"]
+        limit = style["chunk_chars"]
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -242,10 +261,25 @@ def _ass_filter(ass: Path, font_path: str) -> str:
 
 
 def render(work: Path, audio: Path, bg: Path, icon: Path, ass: Path,
-           host_list: Path | None, ff: str, style: dict, font_path: str) -> dict:
+           host_list: Path | None, ff: str, style: dict, font_path: str,
+           theme: str = "official") -> dict:
+    af = _ass_filter(ass, font_path)
+    common_tail = ["-r", str(style["fps"]), "-c:v", "libx264",
+                   "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                   "-c:a", "aac", "-b:a", "192k", "-shortest"]
+
+    if theme == "plain":
+        # 普通主题：只有深色背景 + 大字字幕，无徽章、无数字人
+        v1 = work / "视频1_深色大字字幕.mp4"
+        inputs = [ff, "-y", "-hide_banner", "-loglevel", "error", "-loop", "1",
+                  "-framerate", str(style["fps"]), "-i", str(bg), "-i", str(audio)]
+        chain = f"[0:v]{af}[out]"
+        run(inputs + ["-filter_complex", chain, "-map", "[out]", "-map", "1:a"]
+            + common_tail + [str(v1)], cwd=ass.parent)
+        return {"video1": str(v1), "video2": None}
+
     v1 = work / "视频1_红底字幕.mp4"
     v2 = work / "视频2_红底字幕_主播.mp4"
-    af = _ass_filter(ass, font_path)
     base = ["-y", "-hide_banner", "-loglevel", "error", "-loop", "1",
             "-framerate", str(style["fps"]), "-i", str(bg), "-i", str(icon)]
     inputs = [ff] + list(base)
@@ -286,15 +320,17 @@ COVER_TITLES = [
 
 
 def make_covers(work: Path, bg: Path, icon: Path, host_dir: Path,
-                font_path: str, style: dict, titles: list | None = None) -> list[Path]:
+                font_path: str, style: dict, titles: list | None = None,
+                theme: str = "official") -> list[Path]:
     out_dir = work / "covers"
     out_dir.mkdir(parents=True, exist_ok=True)
     w, h = style["width"], style["height"]
     paths = []
     for i, (l1, l2, l3, lines) in enumerate(titles or COVER_TITLES, 1):
         img = Image.open(bg).convert("RGB")
-        ic = Image.open(icon).convert("RGBA").resize((280, 280), Image.LANCZOS)
-        img.paste(ic, ((w - 280) // 2, 100), ic)
+        if theme != "plain":
+            ic = Image.open(icon).convert("RGBA").resize((280, 280), Image.LANCZOS)
+            img.paste(ic, ((w - 280) // 2, 100), ic)
         _big_text(img, l1, w // 2, int(h * 0.30), 132, font_path, WHITE, w - 140)
         _big_text(img, l2, w // 2, int(h * 0.43), 270, font_path, GOLD_BRIGHT, w - 140, 16)
         _big_text(img, l3, w // 2, int(h * 0.57), 100, font_path, WHITE, w - 140, 10)
@@ -302,11 +338,12 @@ def make_covers(work: Path, bg: Path, icon: Path, host_dir: Path,
         for line in lines:
             _big_text(img, line, w // 2, y, 62, font_path, GOLD_BRIGHT, w - 120, 7)
             y += 110
-        host = Image.open(host_dir / "host_0.png").convert("RGBA")
-        hs = 280
-        host = host.resize((int(host.width * hs / 340), int(host.height * hs / 340)),
-                           Image.LANCZOS)
-        img.paste(host, (w - host.width - 50, h - host.height - 80), host)
+        if theme != "plain":
+            host = Image.open(host_dir / "host_0.png").convert("RGBA")
+            hs = 280
+            host = host.resize((int(host.width * hs / 340), int(host.height * hs / 340)),
+                               Image.LANCZOS)
+            img.paste(host, (w - host.width - 50, h - host.height - 80), host)
         p = out_dir / f"cover_{i}.png"
         img.save(p)
         paths.append(p)
