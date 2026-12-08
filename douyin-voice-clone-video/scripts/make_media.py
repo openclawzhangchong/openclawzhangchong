@@ -136,6 +136,22 @@ def _ass_time(x: float) -> str:
 
 
 def _chunks(text: str, limit: int) -> list[str]:
+    # 英文按空格断词，避免把单词切断
+    if text and sum(1 for c in text if ord(c) > 127) < len(text) * 0.2:
+        limit = max(limit, 24)  # 英文按词断，12 字符太碎
+        out: list[str] = []
+        cur = ""
+        for w in text.split():
+            if not cur:
+                cur = w
+            elif len(cur) + 1 + len(w) <= limit:
+                cur += " " + w
+            else:
+                out.append(cur)
+                cur = w
+        if cur:
+            out.append(cur)
+        return out
     parts = [p for p in re.split(r"(?<=[，。？！；：、,?!;:])", text) if p]
     out: list[str] = []
     cur = ""
@@ -270,12 +286,12 @@ COVER_TITLES = [
 
 
 def make_covers(work: Path, bg: Path, icon: Path, host_dir: Path,
-                font_path: str, style: dict) -> list[Path]:
+                font_path: str, style: dict, titles: list | None = None) -> list[Path]:
     out_dir = work / "covers"
     out_dir.mkdir(parents=True, exist_ok=True)
     w, h = style["width"], style["height"]
     paths = []
-    for i, (l1, l2, l3, lines) in enumerate(COVER_TITLES, 1):
+    for i, (l1, l2, l3, lines) in enumerate(titles or COVER_TITLES, 1):
         img = Image.open(bg).convert("RGB")
         ic = Image.open(icon).convert("RGBA").resize((280, 280), Image.LANCZOS)
         img.paste(ic, ((w - 280) // 2, 100), ic)

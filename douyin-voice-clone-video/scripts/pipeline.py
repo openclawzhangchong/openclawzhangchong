@@ -123,7 +123,8 @@ def main() -> None:
     report.update(make_media.render(out, audio, bg, icon, ass, host_list,
                                     ff, style, font))
     report["covers"] = [str(x) for x in make_media.make_covers(
-        out, bg, icon, host_dir if not args.no_host else ASSETS, font, style)]
+        out, bg, icon, host_dir if not args.no_host else ASSETS, font, style,
+        cfg.get("cover_titles"))]
 
     (out / "制作报告.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -26,7 +26,8 @@ def _is_punct(text: str) -> bool:
     return bool(text) and not any(c.isalnum() or "\u4e00" <= c <= "\u9fff" for c in text)
 
 
-def transcribe(wav: Path, model_path: str = "", device: str = "") -> list[dict]:
+def transcribe(wav: Path, model_path: str = "", device: str = "",
+               language: str = "zh") -> list[dict]:
     import torch
     import whisper
     from opencc import OpenCC
@@ -37,7 +38,7 @@ def transcribe(wav: Path, model_path: str = "", device: str = "") -> list[dict]:
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model = whisper.load_model(str(path) if path else "small", device=dev)
     result = model.transcribe(
-        str(wav), language="zh", word_timestamps=True,
+        str(wav), language=(language or "zh"), word_timestamps=True,
         condition_on_previous_text=False,
         initial_prompt=os.environ.get("TTS_WHISPER_PROMPT", PROMPT),
         verbose=None, fp16=(dev != "cpu"),
@@ -54,7 +55,9 @@ def transcribe(wav: Path, model_path: str = "", device: str = "") -> list[dict]:
                 words[-1]["text"] += txt
                 words[-1]["end"] = max(words[-1]["end"], e)
             else:
-                words.append({"text": t2s.convert(txt), "start": s, "end": e})
+                # Whisper 的英文 word token 自带前导空格，strip 后需补回
+                prefix = " " if language and language != "zh" and words else ""
+                words.append({"text": prefix + t2s.convert(txt), "start": s, "end": e})
     return words
 
 
@@ -124,7 +127,8 @@ def build(wav: Path, wav_words_json: Path, accurate_path: Path | None,
         words = json.loads(wav_words_json.read_text(encoding="utf-8"))
     else:
         model = cfg.get("whisper", {})
-        words = transcribe(wav, model.get("model_path", ""), model.get("device", ""))
+        words = transcribe(wav, model.get("model_path", ""), model.get("device", ""),
+                           model.get("language", "zh"))
         wav_words_json.write_text(json.dumps(words, ensure_ascii=False, indent=1),
                                   encoding="utf-8")
     if accurate_path and accurate_path.is_file():
